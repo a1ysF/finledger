@@ -6,6 +6,7 @@ import com.finledger.core.account.AccountRepository;
 import com.finledger.core.account.SystemAccount;
 import com.finledger.core.ledger.LedgerLine;
 import com.finledger.core.ledger.LedgerLineRepository;
+import com.finledger.core.money.Money;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -42,11 +43,25 @@ public class TransferService {
     @Transactional
     public Transfer withdraw(UUID accountId, BigDecimal amount) {
         Account customer = findAccount(accountId);
-        if (customer.getBalance().compareTo(amount) < 0) {   // compareTo, never equals or < on money (rule 1)
-            throw new InsufficientFundsException(accountId);
-        }
+        requireFunds(customer, amount);
         Account system = systemAccount();
         return move(TransferKind.WITHDRAWAL, customer, system, amount);
+    }
+
+    /** Customer Account → another Customer Account. */
+    @Transactional
+    public Transfer pay(UUID fromAccountId, UUID toAccountId, BigDecimal amount) {
+        // Cheap checks first: they need no database and name the real mistake.
+        if (fromAccountId.equals(toAccountId)) {
+            throw new SameAccountException(fromAccountId);
+        }
+        if (SystemAccount.ID.equals(fromAccountId) || SystemAccount.ID.equals(toAccountId)) {
+            throw new SystemAccountNotAllowedException();
+        }
+        Account from = accounts.findById(fromAccountId).orElseThrow(() -> new AccountNotFoundException(fromAccountId));
+        Account to = accounts.findById(toAccountId).orElseThrow(() -> new AccountNotFoundException(toAccountId));
+        requireFunds(from, amount);
+        return move(TransferKind.PAYMENT, from, to, amount);
     }
 
     /**
@@ -65,6 +80,16 @@ public class TransferService {
         ledgerLines.save(new LedgerLine(
                 UUID.randomUUID(), transfer.getId(), to.getId(), amount, to.getBalance(), now));
         return transfer;
+    }
+
+    /**
+     * A Customer Account can't send more than it holds. Checked before anything changes,
+     * so a rejection writes nothing; the accounts_customer_not_negative CHECK is the backstop.
+     */
+    private void requireFunds(Account from, BigDecimal amount) {
+        if (Money.isLessThan(from.getBalance(), amount)) {   // compareTo inside: 100.0000 is not less than 100.00
+            throw new InsufficientFundsException(from.getId());
+        }
     }
 
     /** The customer side of a Deposit or Withdrawal: must exist and must not be SYSTEM. */

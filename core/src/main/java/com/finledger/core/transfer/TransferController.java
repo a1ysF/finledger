@@ -1,8 +1,9 @@
 package com.finledger.core.transfer;
 
 import com.finledger.core.account.AccountNotFoundException;
+import com.finledger.core.money.InvalidAmountException;
+import com.finledger.core.money.Money;
 import jakarta.validation.Valid;
-import java.math.BigDecimal;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -25,13 +26,20 @@ class TransferController {
 
     @PostMapping("/deposits")
     ResponseEntity<TransferResponse> deposit(@Valid @RequestBody DepositRequest request) {
-        Transfer transfer = transferService.deposit(request.accountId(), new BigDecimal(request.amount()));
+        Transfer transfer = transferService.deposit(request.accountId(), Money.parse(request.amount()));
         return ResponseEntity.status(HttpStatus.CREATED).body(TransferResponse.from(transfer));
     }
 
     @PostMapping("/withdrawals")
     ResponseEntity<TransferResponse> withdraw(@Valid @RequestBody WithdrawalRequest request) {
-        Transfer transfer = transferService.withdraw(request.accountId(), new BigDecimal(request.amount()));
+        Transfer transfer = transferService.withdraw(request.accountId(), Money.parse(request.amount()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(TransferResponse.from(transfer));
+    }
+
+    @PostMapping("/transfers")
+    ResponseEntity<TransferResponse> pay(@Valid @RequestBody TransferRequest request) {
+        Transfer transfer = transferService.pay(
+                request.fromAccountId(), request.toAccountId(), Money.parse(request.amount()));
         return ResponseEntity.status(HttpStatus.CREATED).body(TransferResponse.from(transfer));
     }
 
@@ -44,6 +52,12 @@ class TransferController {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, e, InsufficientFundsException.REASON_CODE);
     }
 
+    /** The request itself is wrong: nothing was looked up or written. */
+    @ExceptionHandler(InvalidAmountException.class)
+    ProblemDetail invalidAmount(InvalidAmountException e) {
+        return problem(HttpStatus.BAD_REQUEST, e, InvalidAmountException.REASON_CODE);
+    }
+
     @ExceptionHandler(AccountNotFoundException.class)
     ProblemDetail accountNotFound(AccountNotFoundException e) {
         return problem(HttpStatus.NOT_FOUND, e, "ACCOUNT_NOT_FOUND");
@@ -52,6 +66,11 @@ class TransferController {
     @ExceptionHandler(SameAccountException.class)
     ProblemDetail sameAccount(SameAccountException e) {
         return problem(HttpStatus.BAD_REQUEST, e, SameAccountException.REASON_CODE);
+    }
+
+    @ExceptionHandler(SystemAccountNotAllowedException.class)
+    ProblemDetail systemAccountNotAllowed(SystemAccountNotAllowedException e) {
+        return problem(HttpStatus.BAD_REQUEST, e, SystemAccountNotAllowedException.REASON_CODE);
     }
 
     private static ProblemDetail problem(HttpStatus status, RuntimeException e, String reasonCode) {
