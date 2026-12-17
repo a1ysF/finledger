@@ -159,8 +159,8 @@ Audit schema: `audit_log` (`event_id` UNIQUE, `event_type`, `payload` JSONB, `re
 - Java 21, Spring Boot 4, Maven. (Boot 4 replaced 3.5, whose open-source support ended 2026-06-30.) UUID primary keys generated in Java.
 - Isolation level: Postgres default `READ COMMITTED`, made safe by explicit row locks.
 - Lock timeout set (e.g. 5 s) so a stuck transaction fails instead of hanging.
-- Errors follow RFC 7807 Problem Details with a `reasonCode` field.
-- **Idempotency (ADR 0003):** keys are unique per client (the `SERVICE` client, or the ops user for Reversals), shared across all money endpoints, and never expire. A Rejected Transfer uses up its key. Requests that never reached a decision store nothing and leave the key free: validation `400`, `404 ACCOUNT_NOT_FOUND`, `400 SAME_ACCOUNT`, `503 TRY_AGAIN`.
+- Errors follow RFC 7807 Problem Details with a `reasonCode` field. Request errors caught before any money logic answer `400`: `INVALID_AMOUNT` (not a plain positive number with at most 2 decimals, checked by one `Money` helper; no sign, spaces or scientific notation), `SAME_ACCOUNT`, and `SYSTEM_ACCOUNT_NOT_ALLOWED` (the System Account on either side of a Payment; Deposits and Withdrawals have their own endpoints).
+- **Idempotency (ADR 0003):** keys are unique per client (the `SERVICE` client, or the ops user for Reversals), shared across all money endpoints, and never expire. A Rejected Transfer uses up its key. Requests that never reached a decision store nothing and leave the key free: validation `400`, `404 ACCOUNT_NOT_FOUND`, `400 SAME_ACCOUNT`, `400 SYSTEM_ACCOUNT_NOT_ALLOWED`, `503 TRY_AGAIN`.
 - Per-Transfer Limit and Daily Limit are global settings (environment variables); no per-account limits in v1.
 - On startup, core creates one user per role from environment variables if missing; no user-management API in v1.
 - Console: React + TypeScript (Vite), hosted on Netlify. Production deploys only from `main` (each production deploy uses Netlify credits; previews are free).

@@ -168,8 +168,8 @@ class DepositWithdrawalApiTest {
 
     @ParameterizedTest(name = "{0} {1}")
     @MethodSource("invalidAmounts")
-    void invalidAmountIsRejectedWithBadRequest(String path, String description, String amountJson)
-            throws Exception {
+    void invalidAmountIsRejectedWithBadRequest(
+            String path, String description, String amountJson, String expectedReasonCode) throws Exception {
         String account = openAccount("Siti Rahmah");
         post("/api/v1/deposits", account, "100.00");   // so a withdrawal would otherwise succeed
 
@@ -180,6 +180,9 @@ class DepositWithdrawalApiTest {
 
         assertThat(result).hasStatus(400);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        if (expectedReasonCode != null) {   // null/missing is caught by @NotNull; its reasonCode comes in Build 08
+            assertThat(result).bodyJson().extractingPath("$.reasonCode").isEqualTo(expectedReasonCode);
+        }
         assertThat(balanceOf(account)).isEqualByComparingTo("100.00");
         LedgerInvariants.assertHold(jdbc);
     }
@@ -187,13 +190,16 @@ class DepositWithdrawalApiTest {
     static Stream<Arguments> invalidAmounts() {
         List<Arguments> cases = new ArrayList<>();
         for (String path : List.of("/api/v1/deposits", "/api/v1/withdrawals")) {
-            cases.add(Arguments.of(path, "zero", ", \"amount\": \"0\""));
-            cases.add(Arguments.of(path, "zero with decimals", ", \"amount\": \"0.00\""));
-            cases.add(Arguments.of(path, "negative", ", \"amount\": \"-5.00\""));
-            cases.add(Arguments.of(path, "half a sen (3 decimals)", ", \"amount\": \"1.005\""));
-            cases.add(Arguments.of(path, "not a number", ", \"amount\": \"abc\""));
-            cases.add(Arguments.of(path, "null", ", \"amount\": null"));
-            cases.add(Arguments.of(path, "missing", ""));
+            String invalid = "INVALID_AMOUNT";
+            cases.add(Arguments.of(path, "zero", ", \"amount\": \"0\"", invalid));
+            cases.add(Arguments.of(path, "zero with decimals", ", \"amount\": \"0.00\"", invalid));
+            cases.add(Arguments.of(path, "negative", ", \"amount\": \"-5.00\"", invalid));
+            cases.add(Arguments.of(path, "half a sen (3 decimals)", ", \"amount\": \"1.005\"", invalid));
+            cases.add(Arguments.of(path, "not a number", ", \"amount\": \"abc\"", invalid));
+            cases.add(Arguments.of(path, "scientific notation", ", \"amount\": \"1E+3\"", invalid));
+            cases.add(Arguments.of(path, "plus sign", ", \"amount\": \"+5\"", invalid));
+            cases.add(Arguments.of(path, "null", ", \"amount\": null", null));
+            cases.add(Arguments.of(path, "missing", "", null));
         }
         return cases.stream();
     }
