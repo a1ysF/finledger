@@ -10,6 +10,8 @@ import com.finledger.core.money.Money;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Moves money. Every public method is one database transaction (rule 2): balances,
  * the transfer row and both ledger lines are committed together or not at all.
+ *
+ * Isolation is deliberately the database default, Postgres READ COMMITTED (ADR 0005).
+ * The row locks depend on it: a Transfer that waited for a lock then reads the
+ * newest committed balance. At REPEATABLE READ or SERIALIZABLE it would fail with
+ * a serialization error instead and the client would have to retry.
  */
 @Service
 public class TransferService {
@@ -34,18 +41,18 @@ public class TransferService {
     /** Money in: System Account → Customer Account. */
     @Transactional
     public Transfer deposit(UUID accountId, BigDecimal amount) {
-        Account customer = findAccount(accountId);
-        Account system = systemAccount();
-        return move(TransferKind.DEPOSIT, system, customer, amount);
+        requireCustomerSide(accountId);
+        Locked locked = lockBoth(SystemAccount.ID, accountId);   // SYSTEM is locked too, in the same order
+        return move(TransferKind.DEPOSIT, locked.from(), locked.to(), amount);
     }
 
     /** Money out: Customer Account → System Account. */
     @Transactional
     public Transfer withdraw(UUID accountId, BigDecimal amount) {
-        Account customer = findAccount(accountId);
-        requireFunds(customer, amount);
-        Account system = systemAccount();
-        return move(TransferKind.WITHDRAWAL, customer, system, amount);
+        requireCustomerSide(accountId);
+        Locked locked = lockBoth(accountId, SystemAccount.ID);
+        requireFunds(locked.from(), amount);   // after the lock: the balance can't change under us
+        return move(TransferKind.WITHDRAWAL, locked.from(), locked.to(), amount);
     }
 
     /** Customer Account → another Customer Account. */
@@ -58,10 +65,27 @@ public class TransferService {
         if (SystemAccount.ID.equals(fromAccountId) || SystemAccount.ID.equals(toAccountId)) {
             throw new SystemAccountNotAllowedException();
         }
-        Account from = accounts.findById(fromAccountId).orElseThrow(() -> new AccountNotFoundException(fromAccountId));
-        Account to = accounts.findById(toAccountId).orElseThrow(() -> new AccountNotFoundException(toAccountId));
-        requireFunds(from, amount);
-        return move(TransferKind.PAYMENT, from, to, amount);
+        Locked locked = lockBoth(fromAccountId, toAccountId);
+        requireFunds(locked.from(), amount);   // after the lock: the balance can't change under us
+        return move(TransferKind.PAYMENT, locked.from(), locked.to(), amount);
+    }
+
+    /** The two accounts of a Transfer, by role, both locked by this transaction. */
+    private record Locked(Account from, Account to) {
+    }
+
+    /**
+     * Lock both accounts, lower ID first whatever the direction (LockOrder, rule 3),
+     * so opposite Transfers queue instead of deadlocking. Must be the FIRST load of
+     * these accounts in the transaction: an earlier findById would leave Hibernate
+     * holding a copy with a stale balance.
+     */
+    private Locked lockBoth(UUID fromId, UUID toId) {
+        Map<UUID, Account> byId = new HashMap<>();
+        for (UUID id : LockOrder.lowestFirst(fromId, toId)) {
+            byId.put(id, accounts.findByIdForUpdate(id).orElseThrow(() -> notFound(id)));
+        }
+        return new Locked(byId.get(fromId), byId.get(toId));
     }
 
     /**
@@ -92,17 +116,18 @@ public class TransferService {
         }
     }
 
-    /** The customer side of a Deposit or Withdrawal: must exist and must not be SYSTEM. */
-    private Account findAccount(UUID id) {
+    /** The customer side of a Deposit or Withdrawal must not be SYSTEM. Checked before any lock. */
+    private void requireCustomerSide(UUID id) {
         if (SystemAccount.ID.equals(id)) {
             throw new SameAccountException();
         }
-        return accounts.findById(id).orElseThrow(() -> new AccountNotFoundException(id));
     }
 
-    private Account systemAccount() {
-        // Seeded by V4; missing would mean a broken database, not a client error.
-        return accounts.findById(SystemAccount.ID)
-                .orElseThrow(() -> new IllegalStateException("System Account is missing"));
+    private static RuntimeException notFound(UUID id) {
+        if (SystemAccount.ID.equals(id)) {
+            // Seeded by V4; missing would mean a broken database, not a client error.
+            return new IllegalStateException("System Account is missing");
+        }
+        return new AccountNotFoundException(id);
     }
 }
