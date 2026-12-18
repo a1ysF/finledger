@@ -4,6 +4,7 @@ import com.finledger.core.account.AccountNotFoundException;
 import com.finledger.core.money.InvalidAmountException;
 import com.finledger.core.money.Money;
 import jakarta.validation.Valid;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -71,6 +72,18 @@ class TransferController {
     @ExceptionHandler(SystemAccountNotAllowedException.class)
     ProblemDetail systemAccountNotAllowed(SystemAccountNotAllowedException e) {
         return problem(HttpStatus.BAD_REQUEST, e, SystemAccountNotAllowedException.REASON_CODE);
+    }
+
+    /**
+     * We waited too long for another Transfer's lock (ADR 0005). The transaction rolled back,
+     * nothing was written, so the client may simply retry (PRD, life of one transfer, step 5).
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    ProblemDetail tryAgain(PessimisticLockingFailureException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.SERVICE_UNAVAILABLE, "The account is busy; nothing was changed. Retry the request.");
+        problem.setProperty("reasonCode", "TRY_AGAIN");
+        return problem;
     }
 
     private static ProblemDetail problem(HttpStatus status, RuntimeException e, String reasonCode) {
