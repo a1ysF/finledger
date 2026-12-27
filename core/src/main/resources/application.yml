@@ -26,3 +26,9 @@ management:
   endpoint:
     health:
       show-components: always  # show db, diskSpace, ping separately (revisit for roles in Build 15)
+
+finledger:
+  idempotency:
+    # Keys are unique per client (ADR 0003). Until JWT login (Build 15) the server can't
+    # tell callers apart, so every caller counts as this one client.
+    default-client-id: default-client

@@ -1,6 +1,6 @@
 # Idempotency Keys are per client, permanent, and used up by a rejection
 
-An Idempotency Key is unique per client (the `SERVICE` client, or the ops user for Reversals) across every money endpoint, never expires, and is used up by a Rejected Transfer as well as a Completed one: a retry always returns the original result. Requests that never reached a decision (validation `400`, `ACCOUNT_NOT_FOUND`, `SAME_ACCOUNT`, `503 TRY_AGAIN`) store nothing and leave the key free. When two requests with the same key race, the loser returns the winner's stored result as a normal replay.
+An Idempotency Key is unique per client (the `SERVICE` client, or the ops user for Reversals) across every money endpoint, never expires, and is used up by a Rejected Transfer as well as a Completed one: a retry always returns the original result. Requests that never reached a decision (validation `400` including a missing or invalid key, `ACCOUNT_NOT_FOUND`, `SAME_ACCOUNT`, `SYSTEM_ACCOUNT_NOT_ALLOWED`, `503 TRY_AGAIN`) store nothing and leave the key free. When two requests with the same key race, the loser returns the winner's stored result as a normal replay.
 
 ## Considered Options
 

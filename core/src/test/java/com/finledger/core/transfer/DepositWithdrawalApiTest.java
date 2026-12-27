@@ -174,6 +174,7 @@ class DepositWithdrawalApiTest {
         post("/api/v1/deposits", account, "100.00");   // so a withdrawal would otherwise succeed
 
         MvcTestResult result = mvc.post().uri(path)
+                .header("Idempotency-Key", "test-" + UUID.randomUUID())   // a fresh key: each call is a new Transfer
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"accountId\": \"" + account + "\"" + amountJson + "}")
                 .exchange();
@@ -244,6 +245,7 @@ class DepositWithdrawalApiTest {
 
     private MvcTestResult post(String path, String accountId, String amount) {
         return mvc.post().uri(path)
+                .header("Idempotency-Key", "test-" + UUID.randomUUID())   // a fresh key: each call is a new Transfer
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"accountId\": \"" + accountId + "\", \"amount\": \"" + amount + "\"}")
                 .exchange();

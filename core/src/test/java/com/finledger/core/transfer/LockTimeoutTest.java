@@ -39,7 +39,7 @@ class LockTimeoutTest {
     AccountService accounts;
 
     @Autowired
-    TransferService transfers;
+    IdempotentTransfers transfers;
 
     @Autowired
     DataSource dataSource;
@@ -52,7 +52,7 @@ class LockTimeoutTest {
     void paymentGivesUpWithTryAgainWhenTheSenderStaysLocked() throws Exception {
         UUID aisyah = accounts.openCustomerAccount("Aisyah binti Ahmad").getId();
         UUID bala = accounts.openCustomerAccount("Bala a/l Kumar").getId();
-        transfers.deposit(aisyah, new BigDecimal("100.00"));
+        transfers.deposit(freshKey(), aisyah, new BigDecimal("100.00"));
 
         // Someone else (a stuck transaction) locks Aisyah's row and doesn't commit.
         try (Connection stuck = dataSource.getConnection()) {
@@ -65,6 +65,7 @@ class LockTimeoutTest {
 
             long startedAt = System.nanoTime();
             MvcTestResult result = mvc.post().uri("/api/v1/transfers")
+                    .header("Idempotency-Key", "test-" + UUID.randomUUID())   // a fresh key: each call is a new Transfer
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                             {"fromAccountId": "%s", "toAccountId": "%s", "amount": "10.00"}
@@ -93,5 +94,10 @@ class LockTimeoutTest {
 
     private BigDecimal balanceOf(UUID accountId) {
         return jdbc.queryForObject("SELECT balance FROM ledger.accounts WHERE id = ?", BigDecimal.class, accountId);
+    }
+
+    /** A new Idempotency Key: each call is a new Transfer, never a retry. */
+    private static String freshKey() {
+        return "test-" + UUID.randomUUID();
     }
 }

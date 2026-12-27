@@ -10,6 +10,7 @@ import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -184,6 +185,7 @@ class PaymentApiTest {
         deposit(aisyah, "2000.00");   // enough that "1E+3" (1000) would otherwise succeed
 
         MvcTestResult result = mvc.post().uri("/api/v1/transfers")
+                .header("Idempotency-Key", "test-" + UUID.randomUUID())   // a fresh key: each call is a new Transfer
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"fromAccountId": "%s", "toAccountId": "%s", %s}
@@ -209,6 +211,7 @@ class PaymentApiTest {
                 : "{\"fromAccountId\": \"" + aisyah + "\", \"amount\": \"5.00\"}";
 
         MvcTestResult result = mvc.post().uri("/api/v1/transfers")
+                .header("Idempotency-Key", "test-" + UUID.randomUUID())   // a fresh key: each call is a new Transfer
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json)
                 .exchange();
@@ -247,6 +250,7 @@ class PaymentApiTest {
 
     private MvcTestResult pay(String fromAccountId, String toAccountId, String amount) {
         return mvc.post().uri("/api/v1/transfers")
+                .header("Idempotency-Key", "test-" + UUID.randomUUID())   // a fresh key: each call is a new Transfer
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"fromAccountId": "%s", "toAccountId": "%s", "amount": "%s"}
@@ -256,6 +260,7 @@ class PaymentApiTest {
 
     private void deposit(String accountId, String amount) {
         MvcTestResult deposited = mvc.post().uri("/api/v1/deposits")
+                .header("Idempotency-Key", "test-" + UUID.randomUUID())   // a fresh key: each call is a new Transfer
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"accountId\": \"" + accountId + "\", \"amount\": \"" + amount + "\"}")
                 .exchange();
