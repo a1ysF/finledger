@@ -62,6 +62,18 @@ _Avoid_: Error code, failure reason
 A client-chosen value that identifies one Transfer attempt from one client system, so a retry returns the original result instead of moving money again.
 _Avoid_: Request ID, dedupe key
 
+**Client**:
+A system that calls FinLedger's API on customers' behalf, such as a bank's mobile-app backend; it chooses the Idempotency Keys, and each key is unique only within its own client.
+_Avoid_: Customer, user, Owner
+
+**Request Hash**:
+The fingerprint of what a money request asked for (its kind, both Accounts and the amount), stored with the Idempotency Key so a retry can be told apart from a different request that reuses the key.
+_Avoid_: Checksum, signature, body hash
+
+**Replay**:
+Answering a request whose Idempotency Key was already used, with the same Request Hash, by returning the stored Transfer instead of moving money again.
+_Avoid_: Resend, duplicate, retry (the retry is what the Client does; the Replay is how FinLedger answers it)
+
 ## Risk rules
 
 **Per-Transfer Limit**:

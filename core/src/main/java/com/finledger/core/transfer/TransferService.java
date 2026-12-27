@@ -17,7 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Moves money. Every public method is one database transaction (rule 2): balances,
+ * Moves money. Called only through IdempotentTransfers, which handles the Idempotency Key.
+ * Every public method is one database transaction (rule 2): balances,
  * the transfer row and both ledger lines are committed together or not at all.
  *
  * Isolation is deliberately the database default, Postgres READ COMMITTED (ADR 0005).
@@ -40,24 +41,26 @@ public class TransferService {
 
     /** Money in: System Account → Customer Account. */
     @Transactional
-    public Transfer deposit(UUID accountId, BigDecimal amount) {
+    public Transfer deposit(UUID accountId, BigDecimal amount, KeyedRequest request) {
         requireCustomerSide(accountId);
         Locked locked = lockBoth(SystemAccount.ID, accountId);   // SYSTEM is locked too, in the same order
-        return move(TransferKind.DEPOSIT, locked.from(), locked.to(), amount);
+        requireUnusedKey(request);
+        return move(TransferKind.DEPOSIT, locked.from(), locked.to(), amount, request);
     }
 
     /** Money out: Customer Account → System Account. */
     @Transactional
-    public Transfer withdraw(UUID accountId, BigDecimal amount) {
+    public Transfer withdraw(UUID accountId, BigDecimal amount, KeyedRequest request) {
         requireCustomerSide(accountId);
         Locked locked = lockBoth(accountId, SystemAccount.ID);
+        requireUnusedKey(request);   // before any business rule: a retry must replay, not be judged again
         requireFunds(locked.from(), amount);   // after the lock: the balance can't change under us
-        return move(TransferKind.WITHDRAWAL, locked.from(), locked.to(), amount);
+        return move(TransferKind.WITHDRAWAL, locked.from(), locked.to(), amount, request);
     }
 
     /** Customer Account → another Customer Account. */
     @Transactional
-    public Transfer pay(UUID fromAccountId, UUID toAccountId, BigDecimal amount) {
+    public Transfer pay(UUID fromAccountId, UUID toAccountId, BigDecimal amount, KeyedRequest request) {
         // Cheap checks first: they need no database and name the real mistake.
         if (fromAccountId.equals(toAccountId)) {
             throw new SameAccountException(fromAccountId);
@@ -66,8 +69,9 @@ public class TransferService {
             throw new SystemAccountNotAllowedException();
         }
         Locked locked = lockBoth(fromAccountId, toAccountId);
+        requireUnusedKey(request);   // before any business rule: a retry must replay, not be judged again
         requireFunds(locked.from(), amount);   // after the lock: the balance can't change under us
-        return move(TransferKind.PAYMENT, locked.from(), locked.to(), amount);
+        return move(TransferKind.PAYMENT, locked.from(), locked.to(), amount, request);
     }
 
     /** The two accounts of a Transfer, by role, both locked by this transaction. */
@@ -92,18 +96,29 @@ public class TransferService {
      * Double-entry: one Transfer row and two equal and opposite ledger lines.
      * Private, so it always runs inside the caller's transaction.
      */
-    private Transfer move(TransferKind kind, Account from, Account to, BigDecimal amount) {
+    private Transfer move(TransferKind kind, Account from, Account to, BigDecimal amount, KeyedRequest request) {
         from.debit(amount);
         to.credit(amount);   // no save() for accounts: dirty checking writes both UPDATEs at commit
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);   // TIMESTAMPTZ stores microseconds
         Transfer transfer = transfers.save(new Transfer(
-                UUID.randomUUID(), kind, from.getId(), to.getId(), amount, TransferStatus.COMPLETED, now));
+                UUID.randomUUID(), kind, from.getId(), to.getId(), amount, TransferStatus.COMPLETED, now, request));
         ledgerLines.save(new LedgerLine(
                 UUID.randomUUID(), transfer.getId(), from.getId(), amount.negate(), from.getBalance(), now));
         ledgerLines.save(new LedgerLine(
                 UUID.randomUUID(), transfer.getId(), to.getId(), amount, to.getBalance(), now));
         return transfer;
+    }
+
+    /**
+     * The second key check (IdempotentTransfers did the first, before this transaction).
+     * A request with the same key and body locks the same accounts, so it waited above until
+     * the first one committed; READ COMMITTED now lets us see that row.
+     */
+    private void requireUnusedKey(KeyedRequest request) {
+        if (transfers.findByClientIdAndIdempotencyKey(request.clientId(), request.idempotencyKey()).isPresent()) {
+            throw new KeyAlreadyUsedException();
+        }
     }
 
     /**

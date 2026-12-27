@@ -66,10 +66,20 @@ Every build leaves two logs, filled in as the build goes:
 3. **Concept primer, then wait.** Before any code, explain each concept that is new in this build in plain words, with a small FinLedger example (e.g. two requests on a timeline). Start the primer with a **map of the build**: a table of every item the build adds, each labelled WRITE (our app code), TEST (our test code), DB (Flyway migration), USE (a feature that already exists in Spring, Hibernate, Postgres, Mockito… that we rely on) or LATER (out of scope), with where it lives, what it's for and which concept explains it. Follow it with short pseudocode of the main code and tests, marking which lines rely on USE features. Write it all to the "Before" section of the private log. Then stop and wait until the owner says "ready".
 4. **Test first** (use `/tdd`): failing test → minimal code → refactor. Run the tests and show they pass.
 5. **Explain after.** For every file changed, give one or two sentences on what it does and why. Name the concept it demonstrates (e.g. "this is lock ordering") and point to where it lives in the code. Record the walkthrough in the private log ("Code walkthrough", "How it works step by step", "Try it yourself").
-6. **Quiz.** Ask the build's review questions one at a time. Wait for the owner's answer, then give honest feedback: what's right, what's missing, what's wrong. Never answer for them. Record each question, their answer word for word, and the feedback in the private log's "Quiz" section.
-7. **Never weaken a test to make it pass.** Never skip, disable or delete tests. If stuck, stop and explain the blocker (`/diagnose`).
-8. **Ask before** adding a dependency, changing the schema outside the build's scope, or changing anything in this file's rules.
-9. **Finish the build:** update the tracker table in `BUILDS.md` (status, date, notes), write the public log, finish the private log (including "Still confusing / to revisit" from the owner's questions this session), and add any new terms to `GLOSSARY.md`. Then propose a commit message. Don't commit: the owner reviews and commits.
+6. **Show how it fits together, then wait.** Before the quiz, show the owner in the chat (not only in the private log):
+   - **Changed files:** a table of every file added or changed, one line each on what it does.
+   - **Request flow:** a diagram of one request through the layers (Controller → Service → Repository → Postgres, plus anything new in between), marking where each check runs and where the transaction begins and ends.
+   - **Exception table:** every exception the build's code can throw. For each: where it's thrown, who catches it, what the client gets (status + `reasonCode`), whether money moved, and anything else it affects (e.g. whether the Idempotency Key is used up).
+   - **Scenarios:** short lettered walk-throughs (A, B, C…) of the happy path, the retry or replay, each failure, and each race, showing which line of code decides the outcome.
+   Then answer the owner's questions and wait until they say the quiz can start.
+7. **Quiz.** Ask the build's review questions one at a time. Wait for the owner's answer, then give honest feedback: what's right, what's missing, what's wrong. Never answer for them. Record each question, their answer word for word, and the feedback in the private log's "Quiz" section.
+8. **Never weaken a test to make it pass.** Never skip, disable or delete tests. If stuck, stop and explain the blocker (`/diagnose`).
+9. **Ask before** adding a dependency, changing the schema outside the build's scope, or changing anything in this file's rules.
+10. **Finish the build:** update the tracker table in `BUILDS.md` (status, date, notes), write the public log, finish the private log (including "Still confusing / to revisit" from the owner's questions this session), and add any new terms to `GLOSSARY.md`. Then ship it to a branch:
+   - Make sure the work is on a `build-NN` branch (create it from an up-to-date `main` if needed), never `main` itself.
+   - Make two commits: the code (`core/`, migrations, tests, ADRs) and then the tracker, logs and docs (`BUILDS.md`, `GLOSSARY.md`, `CLAUDE.md`, `docs/build-log/`). Never commit `.learning/` or secrets.
+   - Push the branch, wait for its CI run and confirm it's green. Check `git log` and `gh run list` rather than assuming.
+   - Give the owner a ready-to-paste pull request **title** (`Build NN - <name>`) and **description**. The owner opens and merges the PR; Claude doesn't.
 
 ## Conventions
 

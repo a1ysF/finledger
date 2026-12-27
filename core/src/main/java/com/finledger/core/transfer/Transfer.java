@@ -45,6 +45,17 @@ public class Transfer implements Persistable<UUID> {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** Who sent the request; until Build 15 always the configured default client. */
+    @Column(name = "client_id", nullable = false, length = 100)
+    private String clientId;
+
+    @Column(name = "idempotency_key", nullable = false, length = 100)
+    private String idempotencyKey;
+
+    /** The request's fingerprint (RequestHash): a retry with this key must match it. */
+    @Column(name = "request_hash", nullable = false, length = 64)
+    private String requestHash;
+
     /** Same pattern as Account: a new Transfer is a single INSERT, no SELECT first. */
     @Transient
     private boolean isNew = true;
@@ -53,7 +64,7 @@ public class Transfer implements Persistable<UUID> {
     }
 
     Transfer(UUID id, TransferKind kind, UUID fromAccountId, UUID toAccountId,
-             BigDecimal amount, TransferStatus status, Instant createdAt) {
+             BigDecimal amount, TransferStatus status, Instant createdAt, KeyedRequest request) {
         this.id = id;
         this.kind = kind;
         this.fromAccountId = fromAccountId;
@@ -61,6 +72,9 @@ public class Transfer implements Persistable<UUID> {
         this.amount = amount;
         this.status = status;
         this.createdAt = createdAt;
+        this.clientId = request.clientId();
+        this.idempotencyKey = request.idempotencyKey();
+        this.requestHash = request.requestHash();
     }
 
     @Override
@@ -78,4 +92,7 @@ public class Transfer implements Persistable<UUID> {
     public BigDecimal getAmount() { return amount; }
     public TransferStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getClientId() { return clientId; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public String getRequestHash() { return requestHash; }
 }
