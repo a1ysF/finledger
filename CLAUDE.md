@@ -75,7 +75,11 @@ Every build leaves two logs, filled in as the build goes:
 7. **Quiz.** Ask the build's review questions one at a time. Wait for the owner's answer, then give honest feedback: what's right, what's missing, what's wrong. Never answer for them. Record each question, their answer word for word, and the feedback in the private log's "Quiz" section.
 8. **Never weaken a test to make it pass.** Never skip, disable or delete tests. If stuck, stop and explain the blocker (`/diagnose`).
 9. **Ask before** adding a dependency, changing the schema outside the build's scope, or changing anything in this file's rules.
-10. **Finish the build:** update the tracker table in `BUILDS.md` (status, date, notes), write the public log, finish the private log (including "Still confusing / to revisit" from the owner's questions this session), and add any new terms to `GLOSSARY.md`. Then propose a commit message. Don't commit: the owner reviews and commits.
+10. **Finish the build:** update the tracker table in `BUILDS.md` (status, date, notes), write the public log, finish the private log (including "Still confusing / to revisit" from the owner's questions this session), and add any new terms to `GLOSSARY.md`. Then ship it to a branch:
+   - Make sure the work is on a `build-NN` branch (create it from an up-to-date `main` if needed), never `main` itself.
+   - Make two commits: the code (`core/`, migrations, tests, ADRs) and then the tracker, logs and docs (`BUILDS.md`, `GLOSSARY.md`, `CLAUDE.md`, `docs/build-log/`). Never commit `.learning/` or secrets.
+   - Push the branch, wait for its CI run and confirm it's green. Check `git log` and `gh run list` rather than assuming.
+   - Give the owner a ready-to-paste pull request **title** (`Build NN - <name>`) and **description**. The owner opens and merges the PR; Claude doesn't.
 
 ## Conventions
 

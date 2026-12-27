@@ -53,7 +53,7 @@ Every build leaves two logs: a public one in `docs/build-log/NN-short-name.md` (
 4. **Build (Claude, test-first).** After "ready", `/tdd Build NN`. Watch the tests fail, then pass.
 5. **Understand (you).** Claude shows the changed files, a request-flow diagram, an exception table and scenarios in the chat, then walks through every changed file (`/zoom-out` helps) and records the walkthrough in the private log. Ask until it makes sense, run the app and tests yourself, then say when the quiz can start.
 6. **Quiz (you).** Claude asks the build's review questions one at a time, waits for your answer and gives honest feedback; it never answers for you. Questions, your answers word for word and the feedback go into the private log. If you get one wrong, ask about it and try again. Don't move on until you can answer them all.
-7. **Close.** Claude updates the tracker, writes the public log, finishes the private log and adds new terms to `GLOSSARY.md`, then proposes a commit message. It doesn't commit: you review, commit and push. If something broke, `/diagnose` before moving on.
+7. **Close.** Claude updates the tracker, writes the public log, finishes the private log and adds new terms to `GLOSSARY.md`, then commits to the `build-NN` branch, pushes it, confirms CI is green and gives you a pull request title and description to paste. You open and merge the PR. Before this rule (Builds 00–06) you reviewed, committed and push. If something broke, `/diagnose` before moving on.
 
 If a build runs well over 2 hours, stop and split it: finish what's working, write the rest down as a new build.
 
