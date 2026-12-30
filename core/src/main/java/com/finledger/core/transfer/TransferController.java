@@ -2,15 +2,10 @@ package com.finledger.core.transfer;
 
 import static com.finledger.core.transfer.InvalidIdempotencyKeyException.requireValid;
 
-import com.finledger.core.account.AccountNotFoundException;
-import com.finledger.core.money.InvalidAmountException;
 import com.finledger.core.money.Money;
 import jakarta.validation.Valid;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -34,21 +29,27 @@ class TransferController {
         this.transfers = transfers;
     }
 
+    @MoneyEndpoint
     @PostMapping("/deposits")
-    ResponseEntity<TransferResponse> deposit(@RequestHeader(name = IDEMPOTENCY_KEY, required = false) String key,
-                                             @Valid @RequestBody DepositRequest request) {
+    ResponseEntity<TransferResponse> deposit(
+            @IdempotencyKeyHeader @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String key,
+            @Valid @RequestBody DepositRequest request) {
         return respond(transfers.deposit(requireValid(key), request.accountId(), Money.parse(request.amount())));
     }
 
+    @MoneyEndpoint
     @PostMapping("/withdrawals")
-    ResponseEntity<TransferResponse> withdraw(@RequestHeader(name = IDEMPOTENCY_KEY, required = false) String key,
-                                              @Valid @RequestBody WithdrawalRequest request) {
+    ResponseEntity<TransferResponse> withdraw(
+            @IdempotencyKeyHeader @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String key,
+            @Valid @RequestBody WithdrawalRequest request) {
         return respond(transfers.withdraw(requireValid(key), request.accountId(), Money.parse(request.amount())));
     }
 
+    @MoneyEndpoint
     @PostMapping("/transfers")
-    ResponseEntity<TransferResponse> pay(@RequestHeader(name = IDEMPOTENCY_KEY, required = false) String key,
-                                         @Valid @RequestBody TransferRequest request) {
+    ResponseEntity<TransferResponse> pay(
+            @IdempotencyKeyHeader @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String key,
+            @Valid @RequestBody TransferRequest request) {
         return respond(transfers.pay(
                 requireValid(key), request.fromAccountId(), request.toAccountId(), Money.parse(request.amount())));
     }
@@ -57,64 +58,5 @@ class TransferController {
     private static ResponseEntity<TransferResponse> respond(IdempotentTransfers.Outcome outcome) {
         HttpStatus status = outcome.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
         return ResponseEntity.status(status).body(TransferResponse.from(outcome.transfer()));
-    }
-
-    // Errors → Problem Details with a stable reasonCode. These handlers move to one
-    // global handler in Build 08, which also gives every other error a reasonCode.
-
-    /** Valid request, but a business rule says no. */
-    @ExceptionHandler(InsufficientFundsException.class)
-    ProblemDetail insufficientFunds(InsufficientFundsException e) {
-        return problem(HttpStatus.UNPROCESSABLE_CONTENT, e, InsufficientFundsException.REASON_CODE);
-    }
-
-    /** Same key, different request: a client bug (ADR 0003). Nothing moved. */
-    @ExceptionHandler(IdempotencyKeyReusedException.class)
-    ProblemDetail idempotencyKeyReused(IdempotencyKeyReusedException e) {
-        return problem(HttpStatus.UNPROCESSABLE_CONTENT, e, IdempotencyKeyReusedException.REASON_CODE);
-    }
-
-    /** The request itself is wrong: nothing was looked up or written. */
-    @ExceptionHandler(InvalidIdempotencyKeyException.class)
-    ProblemDetail invalidIdempotencyKey(InvalidIdempotencyKeyException e) {
-        return problem(HttpStatus.BAD_REQUEST, e, InvalidIdempotencyKeyException.REASON_CODE);
-    }
-
-    @ExceptionHandler(InvalidAmountException.class)
-    ProblemDetail invalidAmount(InvalidAmountException e) {
-        return problem(HttpStatus.BAD_REQUEST, e, InvalidAmountException.REASON_CODE);
-    }
-
-    @ExceptionHandler(AccountNotFoundException.class)
-    ProblemDetail accountNotFound(AccountNotFoundException e) {
-        return problem(HttpStatus.NOT_FOUND, e, "ACCOUNT_NOT_FOUND");
-    }
-
-    @ExceptionHandler(SameAccountException.class)
-    ProblemDetail sameAccount(SameAccountException e) {
-        return problem(HttpStatus.BAD_REQUEST, e, SameAccountException.REASON_CODE);
-    }
-
-    @ExceptionHandler(SystemAccountNotAllowedException.class)
-    ProblemDetail systemAccountNotAllowed(SystemAccountNotAllowedException e) {
-        return problem(HttpStatus.BAD_REQUEST, e, SystemAccountNotAllowedException.REASON_CODE);
-    }
-
-    /**
-     * We waited too long for another Transfer's lock (ADR 0005). The transaction rolled back,
-     * nothing was written, so the client may simply retry (PRD, life of one transfer, step 5).
-     */
-    @ExceptionHandler(PessimisticLockingFailureException.class)
-    ProblemDetail tryAgain(PessimisticLockingFailureException e) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.SERVICE_UNAVAILABLE, "The account is busy; nothing was changed. Retry the request.");
-        problem.setProperty("reasonCode", "TRY_AGAIN");
-        return problem;
-    }
-
-    private static ProblemDetail problem(HttpStatus status, RuntimeException e, String reasonCode) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
-        problem.setProperty("reasonCode", reasonCode);
-        return problem;
     }
 }

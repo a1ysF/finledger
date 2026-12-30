@@ -1,5 +1,6 @@
 package com.finledger.core.transfer;
 
+import com.finledger.core.error.FinLedgerException;
 import java.util.UUID;
 
 /**
@@ -7,11 +8,11 @@ import java.util.UUID;
  * Thrown before anything is written, so nothing needs undoing.
  * A RuntimeException, so if it were thrown later, @Transactional would roll back.
  */
-public class InsufficientFundsException extends RuntimeException {
+public class InsufficientFundsException extends FinLedgerException {
 
     public static final String REASON_CODE = "INSUFFICIENT_FUNDS";
 
     public InsufficientFundsException(UUID accountId) {
-        super("Account " + accountId + " has insufficient funds");
+        super(Category.REJECTED, REASON_CODE, "Account " + accountId + " has insufficient funds");
     }
 }
