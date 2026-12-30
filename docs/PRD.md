@@ -129,7 +129,7 @@ Stretch: Audit consumer ─> S3 (Object Lock) · nightly Lambda ─> GET /admin/
 | --- | --- |
 | `accounts` | `id` UUID PK, `owner_name`, `type` (`CUSTOMER`/`SYSTEM`), `currency` CHAR(3), `balance` NUMERIC(19,4), `status` (`ACTIVE`/`FROZEN`), `created_at` |
 | `transfers` | `id` UUID PK, `kind` (`DEPOSIT`/`WITHDRAWAL`/`PAYMENT`/`REVERSAL`), `client_id`, `idempotency_key` (UNIQUE with `client_id`), `request_hash` (includes `kind`), `from_account_id`, `to_account_id`, `amount` NUMERIC(19,4), `status` (`COMPLETED`/`REJECTED`), `reason_code`, `reversal_of_id`, `created_at` |
-| `ledger_lines` | `id`, `transfer_id`, `account_id`, `amount` (negative = money out of the Account), `balance_after`, `created_at` |
+| `ledger_lines` | `id`, `transfer_id`, `account_id`, `amount` (negative = money out of the Account), `balance_after`, `created_at`, `seq` (numbered by Postgres on insert; orders statements, since `created_at` can tie) |
 | `outbox_events` | `id` UUID, `event_type` (`TransferCompleted`/`TransferRejected`; payload carries `kind` and both account IDs), `payload` JSONB, `created_at`, `published_at` |
 | `app_users` | `username`, `password_hash`, `role` |
 
@@ -159,7 +159,7 @@ Audit schema: `audit_log` (`event_id` UNIQUE, `event_type`, `payload` JSONB, `re
 - Java 21, Spring Boot 4, Maven. (Boot 4 replaced 3.5, whose open-source support ended 2026-06-30.) UUID primary keys generated in Java.
 - Isolation level: Postgres default `READ COMMITTED`, made safe by explicit row locks.
 - Lock timeout set (e.g. 5 s) so a stuck transaction fails instead of hanging.
-- Errors follow RFC 7807 Problem Details with a `reasonCode` field. Request errors caught before any money logic answer `400`: `INVALID_AMOUNT` (not a plain positive number with at most 2 decimals, checked by one `Money` helper; no sign, spaces or scientific notation), `SAME_ACCOUNT`, and `SYSTEM_ACCOUNT_NOT_ALLOWED` (the System Account on either side of a Payment; Deposits and Withdrawals have their own endpoints).
+- Errors follow RFC 7807 Problem Details (`type`, `title`, `status`, `detail`, `instance`) with a `reasonCode` field, built in one global handler for every endpoint. Spring-level request errors have codes too: `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`; an unexpected error is `500 INTERNAL_ERROR` with no internal details. Statements are paged (`page`, `size` 1–100, else `400 INVALID_PAGE`), newest first. Request errors caught before any money logic answer `400`: `INVALID_AMOUNT` (not a plain positive number with at most 2 decimals, checked by one `Money` helper; no sign, spaces or scientific notation), `SAME_ACCOUNT`, and `SYSTEM_ACCOUNT_NOT_ALLOWED` (the System Account on either side of a Payment; Deposits and Withdrawals have their own endpoints).
 - **Idempotency (ADR 0003):** keys are unique per client (the `SERVICE` client, or the ops user for Reversals), shared across all money endpoints, and never expire. A Rejected Transfer uses up its key. Requests that never reached a decision store nothing and leave the key free: validation `400`, `404 ACCOUNT_NOT_FOUND`, `400 SAME_ACCOUNT`, `400 SYSTEM_ACCOUNT_NOT_ALLOWED`, `503 TRY_AGAIN`.
 - Per-Transfer Limit and Daily Limit are global settings (environment variables); no per-account limits in v1.
 - On startup, core creates one user per role from environment variables if missing; no user-management API in v1.
