@@ -41,6 +41,14 @@
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>
 		</dependency>
+		<!-- Build 08: reads our controllers at startup, serves the OpenAPI description at
+		     /v3/api-docs and Swagger UI at /swagger-ui.html. Not managed by Spring Boot, so the
+		     version is set here: 3.3.1 is built against Spring Boot 4.2.0. -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>3.3.1</version>
+		</dependency>
 
 		<dependency>
 			<groupId>org.postgresql</groupId>

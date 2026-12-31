@@ -14,7 +14,7 @@ spring:
     default-schema: ledger     # migrations run with search_path = ledger, so SQL says just "accounts"
   mvc:
     problemdetails:
-      enabled: true            # Spring's own errors (400, 404...) use RFC 7807 JSON; reasonCode comes in Build 08
+      enabled: true            # RFC 7807 JSON also for errors outside Spring MVC; MVC errors go through error/GlobalExceptionHandler
   jpa:
     open-in-view: false        # no lazy DB calls while rendering HTTP responses
     hibernate:

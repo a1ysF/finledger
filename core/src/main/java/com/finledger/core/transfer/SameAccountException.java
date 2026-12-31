@@ -1,5 +1,6 @@
 package com.finledger.core.transfer;
 
+import com.finledger.core.error.FinLedgerException;
 import java.util.UUID;
 
 /**
@@ -7,17 +8,19 @@ import java.util.UUID;
  * from ≠ to; for a Deposit or Withdrawal, the customer side can't be the System Account
  * (SYSTEM → SYSTEM).
  */
-public class SameAccountException extends RuntimeException {
+public class SameAccountException extends FinLedgerException {
 
     public static final String REASON_CODE = "SAME_ACCOUNT";
 
     /** Deposit or Withdrawal with SYSTEM as the customer side. */
     public SameAccountException() {
-        super("A Transfer needs two different Accounts; the System Account can't be the customer side");
+        super(Category.INVALID_REQUEST, REASON_CODE,
+                "A Transfer needs two different Accounts; the System Account can't be the customer side");
     }
 
     /** Payment from an Account to itself. */
     public SameAccountException(UUID accountId) {
-        super("A Transfer needs two different Accounts; " + accountId + " is on both sides");
+        super(Category.INVALID_REQUEST, REASON_CODE,
+                "A Transfer needs two different Accounts; " + accountId + " is on both sides");
     }
 }

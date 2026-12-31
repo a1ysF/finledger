@@ -34,6 +34,8 @@ Fill these in as each build adds them.
 | Run core app | `cd core && ./mvnw spring-boot:run` (needs the local stack and `infra/.env`, copied from `infra/.env.example`) |
 | Run core tests | `cd core && ./mvnw verify` (needs Docker running; uses its own throwaway Postgres) |
 | CI | `.github/workflows/ci.yml` runs `./mvnw -B verify` in `core/` on every push and pull request |
+| API docs | With the app running: Swagger UI at http://localhost:8080/swagger-ui.html, OpenAPI JSON at `/v3/api-docs` |
+| Postman demo | Import `docs/postman/` into Postman, or `npx newman run docs/postman/finledger-core.postman_collection.json -e docs/postman/local.postman_environment.json --folder "Demo flow (run in order)"` (app running) |
 | Run audit tests | _(Build 13)_ |
 | Run console | _(Build 16)_ |
 

@@ -38,6 +38,14 @@ public class LedgerLine implements Persistable<UUID> {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /**
+     * Postgres numbers each line on INSERT (V7); Java never sets it, so Hibernate leaves it out
+     * of its INSERT and UPDATE. Only read, to sort statements. Null on a line saved in this
+     * transaction, until it is read back.
+     */
+    @Column(insertable = false, updatable = false)
+    private Long seq;
+
     /** Same pattern as Account: a new line is a single INSERT, no SELECT first. */
     @Transient
     private boolean isNew = true;
@@ -69,4 +77,5 @@ public class LedgerLine implements Persistable<UUID> {
     public BigDecimal getAmount() { return amount; }
     public BigDecimal getBalanceAfter() { return balanceAfter; }
     public Instant getCreatedAt() { return createdAt; }
+    public Long getSeq() { return seq; }
 }

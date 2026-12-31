@@ -1,15 +1,17 @@
 package com.finledger.core.account;
 
+import com.finledger.core.error.FinLedgerException;
 import java.util.UUID;
 
 /**
- * Domain error: no Account has this ID. Says nothing about HTTP; the controller
- * maps it to 404. In Build 08 it will extend a shared base carrying reasonCode
- * ACCOUNT_NOT_FOUND, handled by one global handler.
+ * Domain error: no Account has this ID. Says nothing about HTTP; GlobalExceptionHandler
+ * turns the NOT_FOUND category into a 404, on every endpoint.
  */
-public class AccountNotFoundException extends RuntimeException {
+public class AccountNotFoundException extends FinLedgerException {
+
+    public static final String REASON_CODE = "ACCOUNT_NOT_FOUND";
 
     public AccountNotFoundException(UUID id) {
-        super("Account " + id + " does not exist");
+        super(Category.NOT_FOUND, REASON_CODE, "Account " + id + " does not exist");
     }
 }

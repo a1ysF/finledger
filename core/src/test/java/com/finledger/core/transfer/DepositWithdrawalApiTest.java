@@ -181,9 +181,8 @@ class DepositWithdrawalApiTest {
 
         assertThat(result).hasStatus(400);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-        if (expectedReasonCode != null) {   // null/missing is caught by @NotNull; its reasonCode comes in Build 08
-            assertThat(result).bodyJson().extractingPath("$.reasonCode").isEqualTo(expectedReasonCode);
-        }
+        // Every 400 has a reasonCode since Build 08, including @NotNull failures (VALIDATION_FAILED).
+        assertThat(result).bodyJson().extractingPath("$.reasonCode").isEqualTo(expectedReasonCode);
         assertThat(balanceOf(account)).isEqualByComparingTo("100.00");
         LedgerInvariants.assertHold(jdbc);
     }
@@ -199,8 +198,8 @@ class DepositWithdrawalApiTest {
             cases.add(Arguments.of(path, "not a number", ", \"amount\": \"abc\"", invalid));
             cases.add(Arguments.of(path, "scientific notation", ", \"amount\": \"1E+3\"", invalid));
             cases.add(Arguments.of(path, "plus sign", ", \"amount\": \"+5\"", invalid));
-            cases.add(Arguments.of(path, "null", ", \"amount\": null", null));
-            cases.add(Arguments.of(path, "missing", "", null));
+            cases.add(Arguments.of(path, "null", ", \"amount\": null", "VALIDATION_FAILED"));
+            cases.add(Arguments.of(path, "missing", "", "VALIDATION_FAILED"));
         }
         return cases.stream();
     }

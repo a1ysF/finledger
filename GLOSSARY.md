@@ -89,3 +89,7 @@ _Avoid_: Velocity limit, daily cap
 **Ledger Line**:
 One signed amount recorded against one Account by a Completed Transfer; every Completed Transfer has exactly two, summing to zero.
 _Avoid_: Entry, posting, journal line
+
+**Statement**:
+An Account's Ledger Lines, newest first, each with the Account's balance right after it, read one page at a time.
+_Avoid_: History, transaction list, passbook

@@ -167,7 +167,7 @@ class PaymentApiTest {
 
     /**
      * MoneyTest covers every amount rule; these few cases only prove Money is wired into
-     * /transfers. null and missing fields are caught by @NotNull (reasonCode in Build 08).
+     * /transfers. null and missing fields are caught by @NotNull → VALIDATION_FAILED (Build 08).
      */
     @ParameterizedTest(name = "{0}")
     @CsvSource(nullValues = "NULL", delimiter = '|', value = {
@@ -175,8 +175,8 @@ class PaymentApiTest {
             "half a sen (3 decimals) | \"amount\": \"1.005\"  | INVALID_AMOUNT",
             "scientific notation     | \"amount\": \"1E+3\"   | INVALID_AMOUNT",
             "not a number            | \"amount\": \"abc\"    | INVALID_AMOUNT",
-            "null amount             | \"amount\": null       | NULL",
-            "missing amount          | \"note\": \"none\"     | NULL",
+            "null amount             | \"amount\": null       | VALIDATION_FAILED",
+            "missing amount          | \"note\": \"none\"     | VALIDATION_FAILED",
     })
     void invalidAmountIsRejectedWithBadRequest(String description, String amountJson, String reasonCode)
             throws Exception {
@@ -194,9 +194,8 @@ class PaymentApiTest {
 
         assertThat(result).hasStatus(400);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-        if (reasonCode != null) {
-            assertThat(result).bodyJson().extractingPath("$.reasonCode").isEqualTo(reasonCode);
-        }
+        // Every 400 has a reasonCode since Build 08, including @NotNull failures (VALIDATION_FAILED).
+        assertThat(result).bodyJson().extractingPath("$.reasonCode").isEqualTo(reasonCode);
         assertThat(balanceOf(aisyah)).isEqualByComparingTo("2000.00");
         assertThat(balanceOf(bala)).isEqualByComparingTo("0.00");
         LedgerInvariants.assertHold(jdbc);
